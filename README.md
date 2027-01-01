@@ -1,0 +1,75 @@
+# Domain-as-Code : Active Directory & PKI sous Windows Server 2025
+
+Déploiement, durcissement, test et audit d'un socle AD DS + AD CS à partir de Git, en environnement **air-gapped**. Toutes les données sont fictives (`lab.local`, `10.10.x.0/24`).
+
+Architecture : [`docs/DAT.md`](docs/DAT.md).
+
+> **État : J1 en cours.** Rien n'est encore prouvé sur une infrastructure réelle.
+
+## Jalons
+
+| Jalon | Contenu | Terminé quand | État |
+|---|---|---|---|
+| J1 | Bundle offline, image WS2025, WinRM HTTPS | VM reconstruite sans Internet | En cours |
+| J2 | Forêt, DC, OU, comptes | `changed=0` au second passage | À faire |
+| J3 | PKI 2 niveaux, OCSP | Chaîne et révocation prouvées | À faire |
+| J4 | GPO, FAST, silos | Refus inter-tiers démontrés | À faire |
+| J5 | Rempart, preuves | Une régression injectée fait échouer le pipeline | À faire |
+
+## Arborescence
+
+```text
+.github/workflows/lint.yml       yamllint + ansible-lint
+offline/                         Execution Environment et bundle air-gapped
+provisioning/packer/             Réponses d'installation et WinRM HTTPS
+docs/DAT.md                      Dossier d'architecture
+```
+
+## Construire le bundle (zone connectée)
+
+Prérequis : Linux x86_64, `podman` (ou `docker`), Python >= 3.12.
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install ansible-builder==3.2.0 ansible-core==2.21.7
+BUNDLE_SIGNING_KEY=<id-clé-gpg> offline/build-bundle.sh
+```
+
+Sortie dans `build/bundle-<date>-<commit>/` : image EE (`ee/`), wheels (`wheels/`), collections (`collections/`), `manifest.sha256` et sa signature.
+
+### Vérifier en zone isolée
+
+La clé publique doit avoir été importée par un canal distinct.
+
+```bash
+gpg --verify manifest.sha256.asc manifest.sha256
+sha256sum --strict -c manifest.sha256
+# Aucun fichier hors manifeste (la commande ne doit rien afficher)
+comm -13 <(sed 's/^[0-9a-f]*  //' manifest.sha256 | sort) \
+         <(find . -type f ! -name 'manifest.sha256*' | sort)
+```
+
+## Image Windows Server 2025
+
+`provisioning/packer/unattend.xml` est un gabarit pour la fonction Packer `templatefile`. Variables :
+
+| Variable | Rôle |
+|---|---|
+| `admin_password` | Mot de passe temporaire, fourni au build, jamais versionné |
+| `image_name` | Nom de l'image dans `install.wim` (ex. `Windows Server 2025 SERVERSTANDARDCORE`) |
+| `product_key` | Clé d'installation publique (GVLK) ; chaîne vide pour un média d'évaluation |
+| `winrm_allowed_remote` | Sources autorisées sur 5986 (ex. `10.10.10.60`) |
+
+Le script `Configure-WinRMHttps.ps1` doit être placé à la racine du CD de réponses.
+
+### Points d'attention
+
+- Le compte temporaire est l'`Administrator` intégré. Son mot de passe doit être changé après la jonction au domaine (J2).
+- Hors domaine, Kerberos est impossible : l'amorçage utilise NTLM (`Negotiate`) dans TLS.
+- Le certificat est auto-signé et valable 30 jours. Côté Ansible, l'épingler (`ansible_psrp_ca_cert`), sans jamais ignorer la validation.
+- L'empreinte affichée dans la console de la VM sert à vérifier le certificat exporté avant de lui faire confiance.
+- Avec Packer : `winrm_use_ssl = true`, `winrm_use_ntlm = true` (Basic est désactivé).
+
+## Hygiène
+
+Aucun secret, clé privée, état Terraform, binaire, archive ni export réel dans ce dépôt (voir `.gitignore` et DAT §5).

@@ -1,0 +1,8 @@
+# Exécution
+krb5-libs [platform:rpm]
+krb5-workstation [platform:rpm]
+openssh-clients [platform:rpm]
+# Compilation des wheels gssapi / krb5 / pykerberos
+gcc [compile platform:rpm]
+krb5-devel [compile platform:rpm]
+python3.12-devel [compile platform:rpm]

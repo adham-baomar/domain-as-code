@@ -1,0 +1,21 @@
+---
+version: 3
+
+images:
+  base_image:
+    name: docker.io/rockylinux/rockylinux:9.8@sha256:8101994123cf3d0a8fee517bee7f39e555c7d92bd2d9eb3303cc988a0eeed00f
+
+dependencies:
+  python_interpreter:
+    package_system: python3.12 python3.12-pip
+    python_path: /usr/bin/python3.12
+  ansible_core:
+    package_pip: ansible-core==2.21.7
+  ansible_runner:
+    package_pip: ansible-runner==2.4.3
+  galaxy: requirements.yml
+  python: requirements.txt
+  system: bindep.txt
+
+options:
+  package_manager_path: /usr/bin/dnf
