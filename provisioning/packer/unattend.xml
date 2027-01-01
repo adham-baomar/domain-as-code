@@ -161,6 +161,11 @@
       <FirstLogonCommands>
         <SynchronousCommand wcm:action="add">
           <Order>1</Order>
+          <Description>VMware Tools</Description>
+          <CommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$s = Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root 'Install-VMwareTools.ps1' } | Where-Object { Test-Path $_ } | Select-Object -First 1; if (-not $s) { exit 1 }; &amp; $s"</CommandLine>
+        </SynchronousCommand>
+        <SynchronousCommand wcm:action="add">
+          <Order>2</Order>
           <Description>WinRM HTTPS</Description>
           <CommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$s = Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root 'Configure-WinRMHttps.ps1' } | Where-Object { Test-Path $_ } | Select-Object -First 1; if (-not $s) { exit 1 }; &amp; $s -AllowedRemoteAddress '${winrm_allowed_remote}' -CleanupUnattend"</CommandLine>
         </SynchronousCommand>

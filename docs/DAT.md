@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Version | 0.1 (conception) |
+| Version | 0.2 (conception) |
 | Date | 2027-01-01 |
 | Statut | Architecture cible. Rien n'est encore implémenté ni prouvé. |
 | Domaine de référence | `lab.local` (données fictives) |
@@ -148,7 +148,42 @@ Politique par défaut : refus. Tout flux absent de ce tableau est interdit.
 - **Kerberos FAST** n'est pas un port distinct : c'est la protection des échanges AS/TGS sur le port 88.
 - **LDAPS** : certificat émis par SUBCA01, TLS 1.2 minimum, signature LDAP exigée.
 
-### 3.2 Authentification d'Ansible
+### 3.2 Pare-feu et matrice inter-VLAN
+
+Deux niveaux de filtrage, **en refus par défaut**.
+
+| Niveau | Choix | Rôle |
+|---|---|---|
+| Entre VLAN | **Stormshield SNS** (cible Défense), **OPNsense** (lab) | Routage, filtrage à états entre tiers, journalisation des refus |
+| Sur chaque serveur | **Pare-feu Windows Defender** par GPO | Refus entrant par défaut, y compris entre machines d'un même VLAN |
+
+La [qualification ANSSI de Stormshield SNS](https://stormshield.com/news/stormshield-awarded-standard-qualification-for-its-stormshield-network-security-offering) porte sur des [versions précises](https://documentation.stormshield.eu/PLC/SNS/en/Content/SNS_Product_Life_Cycle/Policy_qualified_versions.htm), à vérifier à l'acquisition.
+
+La matrice ci-dessous ne dépend d'aucun produit : elle se traduit à l'identique sur OPNsense puis sur SNS. Seul le sens d'initiation est décrit ; les réponses sont admises par le suivi d'état.
+
+| VLAN | Réseau | Zone |
+|---|---|---|
+| 10 | `10.10.10.0/24` | T0 |
+| 20 | `10.10.20.0/24` | T1 |
+| 30 | `10.10.30.0/24` | T2 |
+| 40 | `10.10.40.0/24` | Gestion vSphere |
+
+Objets : `DCs` = `10.10.10.11`, `.12` ; `SUBCA` = `.21` ; `PKI` = `.22` ; `PAW-T0` = `.50` ; `ANS01` = `.60`. `RPC` = TCP 135 + 49152-65535.
+
+| # | Source | Destination | Autorisé | Flux |
+|---|---|---|---|---|
+| N1 | VLAN 20, 30 | DCs | TCP/UDP 53, 88, 389, 464 ; UDP 123 | F5, F7 |
+| N2 | VLAN 20, 30 | DCs | TCP 445, 636, 3269 ; RPC | F6, F7 |
+| N3 | VLAN 20, 30 | PKI | TCP 80 | F9 |
+| N4 | VLAN 20, 30 | SUBCA | RPC | F10 |
+| N5 | ANS01, PAW-T0 | VLAN 40 | TCP 443 (vCenter et ESXi) | F2, build Packer |
+| N6 | PAW-T0 | VLAN 40 | TCP 902 (console) | Administration |
+| N7 | VLAN 40 | DCs | TCP/UDP 53 ; UDP 123 | Nom et temps |
+| N8 | Tout | Tout | **Refus journalisé** | Défaut |
+
+Aucun flux n'est initié de T0 vers T1 ou T2, ni entre T1 et T2. Les flux internes à un VLAN (F1, F3, F4, F8, F11) ne traversent pas le pare-feu réseau : ils relèvent du pare-feu Windows (GPO, jalon J4).
+
+### 3.3 Authentification d'Ansible
 
 | Phase | Mécanisme | Validation TLS |
 |---|---|---|
@@ -158,7 +193,7 @@ Politique par défaut : refus. Tout flux absent de ce tableau est interdit.
 
 CredSSP et Basic sont désactivés en régime nominal. Les tâches à double rebond utilisent `become`.
 
-### 3.3 Silos et FAST
+### 3.4 Silos et FAST
 
 | Tier | Silo | Durée du TGT | Condition |
 |---|---|---|---|
@@ -176,7 +211,7 @@ Les comptes d'administration sont membres de **Protected Users** et marqués non
 
 Repli si la preuve échoue : niveau KDC « *Always provide claims* », consigné comme exception supplémentaire avec sa compensation. Ce repli abaisse la protection de tout le domaine et demande une décision explicite.
 
-### 3.4 Registre des exceptions assumées
+### 3.5 Registre des exceptions assumées
 
 #### EXC-01 : compte de déploiement hors silo T0
 
@@ -234,6 +269,16 @@ sequenceDiagram
   M->>P: Publication HTTP et certutil -dspublish
   P-->>S: Contrôle de la chaîne et de la révocation
 ```
+
+#### EXC-03 : certificat WinRM non vérifié pendant le build Packer
+
+| Rubrique | Contenu |
+|---|---|
+| Écart | `winrm_insecure = true` pendant la construction de l'image |
+| Justification | Le certificat auto-signé est créé pendant l'installation ; le communicateur Packer ne permet pas de l'épingler à l'avance |
+| Risque | Interception sur le réseau de build, avec exposition d'une authentification NTLM du compte temporaire |
+| Compensation | VLAN de build maîtrisé, 5986 limité à la seule machine Packer, mot de passe temporaire propre à chaque build |
+| Limite | Ne s'applique pas à Ansible, qui épingle le certificat |
 
 ## 4. Idempotence, validation et preuves
 
@@ -326,6 +371,8 @@ evidence-<AAAAMMJJ>-<commit>/
 | V4 | Compatibilité des GPO de durcissement avec WS2025 | J4 |
 | V5 | Syntaxe de Rempart v4.0.0 et règles `RMP-ACL-026/027` | J5 |
 | V6 | Disponibilité hors ligne de toutes les dépendances (test sans route Internet) | J1 |
+| V7 | Build Packer complet sur vSphere (démarrage EFI, VMware Tools, WinRM HTTPS) | J1 |
+| V8 | Règles N1 à N8 vérifiées par des tests positifs et de refus | J4 |
 
 ## 7. Jalons
 

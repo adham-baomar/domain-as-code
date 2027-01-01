@@ -21,13 +21,13 @@ Architecture : [`docs/DAT.md`](docs/DAT.md).
 ```text
 .github/workflows/lint.yml       yamllint + ansible-lint
 offline/                         Execution Environment et bundle air-gapped
-provisioning/packer/             Réponses d'installation et WinRM HTTPS
+provisioning/packer/             Gabarit vSphere, réponses d'installation, WinRM HTTPS
 docs/DAT.md                      Dossier d'architecture
 ```
 
 ## Construire le bundle (zone connectée)
 
-Prérequis : Linux x86_64, `podman` (ou `docker`), Python >= 3.12.
+Prérequis : Linux x86_64, `podman` (ou `docker`), Python >= 3.12, `packer`, `curl`.
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
@@ -35,7 +35,7 @@ pip install ansible-builder==3.2.0 ansible-core==2.21.7
 BUNDLE_SIGNING_KEY=<id-clé-gpg> offline/build-bundle.sh
 ```
 
-Sortie dans `build/bundle-<date>-<commit>/` : image EE (`ee/`), wheels (`wheels/`), collections (`collections/`), `manifest.sha256` et sa signature.
+Sortie dans `build/bundle-<date>-<commit>/` : image EE (`ee/`), wheels (`wheels/`), collections (`collections/`), Packer et son plugin vSphere (`packer/`), `manifest.sha256` et sa signature.
 
 ### Vérifier en zone isolée
 
@@ -50,6 +50,26 @@ comm -13 <(sed 's/^[0-9a-f]*  //' manifest.sha256 | sort) \
 ```
 
 ## Image Windows Server 2025
+
+### Construire l'image sur vSphere (zone isolée)
+
+Prérequis : vSphere 8, ISO WS2025 dans un datastore, DHCP sur le réseau de build, certificat vCenter approuvé par la machine Packer, `xorriso`, compte vCenter autorisé à créer des VM et à téléverser dans le datastore.
+
+```bash
+unzip packer/packer_*_linux_amd64.zip -d ~/bin          # depuis le bundle vérifié
+export PACKER_PLUGIN_PATH="$PWD/packer/plugins" CHECKPOINT_DISABLE=1
+cd <dépôt>/provisioning/packer
+cp ws2025.example.pkrvars.hcl ws2025.pkrvars.hcl        # puis adapter
+read -rsp 'vCenter: ' PKR_VAR_vcenter_password; echo
+read -rsp 'Administrator temporaire: ' PKR_VAR_admin_password; echo
+export PKR_VAR_vcenter_password PKR_VAR_admin_password
+packer validate -var-file=ws2025.pkrvars.hcl .
+packer build -var-file=ws2025.pkrvars.hcl .
+```
+
+Réussite : le build se termine, affiche les deux règles `DAC-WinRM-*` et le certificat public. La VM n'est pas généralisée (pas de `sysprep`) : ne pas la cloner telle quelle pour des DC.
+
+### Fichier de réponses
 
 `provisioning/packer/unattend.xml` est un gabarit pour la fonction Packer `templatefile`. Variables :
 

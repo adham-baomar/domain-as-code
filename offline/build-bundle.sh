@@ -14,7 +14,7 @@ RUNTIME="${CONTAINER_RUNTIME:-}"
 if [[ -z "$RUNTIME" ]]; then
   if command -v podman >/dev/null; then RUNTIME=podman; else RUNTIME=docker; fi
 fi
-for cmd in "$RUNTIME" ansible-builder ansible-galaxy sha256sum git; do
+for cmd in "$RUNTIME" ansible-builder ansible-galaxy sha256sum git packer curl; do
   command -v "$cmd" >/dev/null || die "commande absente: $cmd"
 done
 [[ -z "${BUNDLE_SIGNING_KEY:-}" ]] || command -v gpg >/dev/null || die "gpg absent"
@@ -27,7 +27,7 @@ BASE_IMAGE="$(awk '/base_image:/{f=1} f && $1=="name:"{print $2; exit}' "$OFFLIN
 [[ "$BASE_IMAGE" == *@sha256:* ]] || die "image de base non épinglée par digest"
 
 [[ ! -e "$OUT" ]] || die "le répertoire existe déjà: $OUT"
-mkdir -p "$OUT"/{ee,wheels,collections,definition}
+mkdir -p "$OUT"/{ee,wheels,collections,definition,packer/plugins}
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -55,6 +55,15 @@ log "Collections Ansible"
 ansible-galaxy collection download \
   --requirements-file "$OFFLINE_DIR/requirements.yml" \
   --download-path "$OUT/collections"
+
+log "Packer et plugin vSphere"
+PACKER_VERSION=1.16.3
+PACKER_ZIP="packer_${PACKER_VERSION}_linux_amd64.zip"
+PACKER_URL="https://releases.hashicorp.com/packer/${PACKER_VERSION}"
+curl -fsSL --output "$OUT/packer/$PACKER_ZIP" "$PACKER_URL/$PACKER_ZIP"
+curl -fsSL --output "$WORK/SHA256SUMS" "$PACKER_URL/packer_${PACKER_VERSION}_SHA256SUMS"
+(cd "$OUT/packer" && grep " ${PACKER_ZIP}\$" "$WORK/SHA256SUMS" | sha256sum --strict --quiet -c -)
+PACKER_PLUGIN_PATH="$OUT/packer/plugins" packer init "$REPO_DIR/provisioning/packer/ws2025.pkr.hcl"
 
 cp "$OFFLINE_DIR"/{execution-environment.yml,requirements.yml,requirements.txt,bindep.txt} "$OUT/definition/"
 "$RUNTIME" image inspect --format '{{.Id}}' "$IMAGE" > "$OUT/ee/image-id.txt"
