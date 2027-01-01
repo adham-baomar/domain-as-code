@@ -35,7 +35,8 @@ variable "vm_name" {
 }
 variable "guest_os_type" {
   type    = string
-  default = "windows2022srvNext_64Guest"
+  # vSphere 7 : pas d'identifiant WS2025 ; sur vSphere 8, "windows2022srvNext_64Guest".
+  default = "windows2019srvNext_64Guest"
 }
 variable "iso_path" {
   type        = string
