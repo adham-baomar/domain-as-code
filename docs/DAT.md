@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Version | 0.2 (conception) |
+| Version | 0.3 (conception) |
 | Date | 2027-01-01 |
 | Statut | Architecture cible. Rien n'est encore implémenté ni prouvé. |
 | Domaine de référence | `lab.local` (données fictives) |
@@ -113,14 +113,14 @@ flowchart TB
 | ROOTCA | T0 | AC racine, hors réseau | aucune |
 | PAW-T1 | T1 | Administration T1 | `10.10.20.50` |
 | WS01 | T2 | Poste utilisateur | `10.10.30.101` |
-| vCenter | T0 | Gestion de l'hyperviseur | `10.10.40.10` |
+| vCenter | T0 | Gestion de l'hyperviseur (hors DAC, `VM Network`) | `<IP_VCENTER>` |
 
 | Réseau | Usage |
 |---|---|
 | `10.10.10.0/24` | Serveurs et administration T0 |
 | `10.10.20.0/24` | Tier 1 |
 | `10.10.30.0/24` | Tier 2 |
-| `10.10.40.0/24` | Gestion vSphere |
+| `10.10.40.0/24` | Gestion (réservé, vide au J0) |
 
 Le Tiering est appliqué à deux niveaux : **identité** (silos, GPO de restriction d'ouverture de session) et **réseau** (VLAN, pare-feu).
 
@@ -154,31 +154,32 @@ Deux niveaux de filtrage, **en refus par défaut**.
 
 | Niveau | Choix | Rôle |
 |---|---|---|
-| Entre VLAN | **Stormshield SNS** (cible Défense), **OPNsense** (lab) | Routage, filtrage à états entre tiers, journalisation des refus |
+| Entre VLAN | **Stormshield SNS** (cible Défense), **VyOS** `FW-DAC01` (lab, `network/vyos-fw-dac01.cfg`) | Routage, filtrage à états entre tiers, journalisation des refus |
 | Sur chaque serveur | **Pare-feu Windows Defender** par GPO | Refus entrant par défaut, y compris entre machines d'un même VLAN |
 
 La [qualification ANSSI de Stormshield SNS](https://stormshield.com/news/stormshield-awarded-standard-qualification-for-its-stormshield-network-security-offering) porte sur des [versions précises](https://documentation.stormshield.eu/PLC/SNS/en/Content/SNS_Product_Life_Cycle/Policy_qualified_versions.htm), à vérifier à l'acquisition.
 
-La matrice ci-dessous ne dépend d'aucun produit : elle se traduit à l'identique sur OPNsense puis sur SNS. Seul le sens d'initiation est décrit ; les réponses sont admises par le suivi d'état.
+La matrice ci-dessous ne dépend d'aucun produit : elle se traduit à l'identique sur VyOS puis sur SNS. Seul le sens d'initiation est décrit ; les réponses sont admises par le suivi d'état.
 
 | VLAN | Réseau | Zone |
 |---|---|---|
-| 10 | `10.10.10.0/24` | T0 |
-| 20 | `10.10.20.0/24` | T1 |
-| 30 | `10.10.30.0/24` | T2 |
-| 40 | `10.10.40.0/24` | Gestion vSphere |
+| 110 (`DAC-T0`) | `10.10.10.0/24` | T0 |
+| 120 (`DAC-T1`) | `10.10.20.0/24` | T1 |
+| 130 (`DAC-T2`) | `10.10.30.0/24` | T2 |
+| 140 (`DAC-MGMT`) | `10.10.40.0/24` | Gestion (réservé) |
 
 Objets : `DCs` = `10.10.10.11`, `.12` ; `SUBCA` = `.21` ; `PKI` = `.22` ; `PAW-T0` = `.50` ; `ANS01` = `.60`. `RPC` = TCP 135 + 49152-65535.
 
 | # | Source | Destination | Autorisé | Flux |
 |---|---|---|---|---|
-| N1 | VLAN 20, 30 | DCs | TCP/UDP 53, 88, 389, 464 ; UDP 123 | F5, F7 |
-| N2 | VLAN 20, 30 | DCs | TCP 445, 636, 3269 ; RPC | F6, F7 |
-| N3 | VLAN 20, 30 | PKI | TCP 80 | F9 |
-| N4 | VLAN 20, 30 | SUBCA | RPC | F10 |
-| N5 | ANS01, PAW-T0 | VLAN 40 | TCP 443 (vCenter et ESXi) | F2, build Packer |
-| N6 | PAW-T0 | VLAN 40 | TCP 902 (console) | Administration |
-| N7 | VLAN 40 | DCs | TCP/UDP 53 ; UDP 123 | Nom et temps |
+| N1 | `DAC-T1`, `DAC-T2` | DCs | TCP/UDP 53, 88, 389, 464 ; UDP 123 | F5, F7 |
+| N2 | `DAC-T1`, `DAC-T2` | DCs | TCP 445, 636, 3269 ; RPC | F6, F7 |
+| N3 | `DAC-T1`, `DAC-T2` | PKI | TCP 80 | F9 |
+| N4 | `DAC-T1`, `DAC-T2` | SUBCA | RPC | F10 |
+| N5 | ANS01, PAW-T0 | `DAC-MGMT` | TCP 443 | Administration (réservé) |
+| N6 | PAW-T0 | `DAC-MGMT` | TCP 902 (console) | Administration |
+| N7 | `DAC-MGMT` | DCs | TCP/UDP 53 ; UDP 123 | Nom et temps |
+| F2 | ANS01 | `<IP_VCENTER>` (`VM Network`) | TCP 443, NAT source | F2, build Packer |
 | N8 | Tout | Tout | **Refus journalisé** | Défaut |
 
 Aucun flux n'est initié de T0 vers T1 ou T2, ni entre T1 et T2. Les flux internes à un VLAN (F1, F3, F4, F8, F11) ne traversent pas le pare-feu réseau : ils relèvent du pare-feu Windows (GPO, jalon J4).
@@ -212,6 +213,22 @@ Les comptes d'administration sont membres de **Protected Users** et marqués non
 Repli si la preuve échoue : niveau KDC « *Always provide claims* », consigné comme exception supplémentaire avec sa compensation. Ce repli abaisse la protection de tout le domaine et demande une décision explicite.
 
 ### 3.5 Registre des exceptions assumées
+
+#### EXC-04 : vCenter hors zones DAC et routeur à deux pieds
+
+| Rubrique | Contenu |
+|---|---|
+| Écart | vCenter reste sur `VM Network`, non segmenté ; `FW-DAC01` relie ce réseau au lab |
+| Justification | vCenter existant conservé sur son adresse |
+| Risque | Le pare-feu du lab a une patte sur le réseau de gestion |
+| Compensation | Seul F2 (ANS01 vers `<IP_VCENTER>:443`) est transmis ; SSH du pare-feu refusé côté `VM Network` ; aucune règle entrante |
+
+#### EXC-05 : sortie Internet temporaire
+
+| Rubrique | Contenu |
+|---|---|
+| Écart | ANS01 accède à Internet (DNS amont, HTTP, HTTPS) pendant l'approvisionnement |
+| Compensation | Désactivée par défaut ; `vyos-internet.sh on\|off` ; carte vSphere déconnectée ensuite ; destinations privées refusées sauf le DNS amont |
 
 #### EXC-01 : compte de déploiement hors silo T0
 
@@ -372,12 +389,15 @@ evidence-<AAAAMMJJ>-<commit>/
 | V5 | Syntaxe de Rempart v4.0.0 et règles `RMP-ACL-026/027` | J5 |
 | V6 | Disponibilité hors ligne de toutes les dépendances (test sans route Internet) | J1 |
 | V7 | Build Packer complet sur vSphere (démarrage EFI, VMware Tools, WinRM HTTPS) | J1 |
-| V8 | Règles N1 à N8 vérifiées par des tests positifs et de refus | J4 |
+| V8 | Règles N1 à N8 vérifiées par des tests positifs et de refus | J0 (simulés), J4 (réels) |
+| V9 | VyOS Rolling : syntaxe de `network/vyos-fw-dac01.cfg`, ordre des 6 cartes | J0 |
+| V10 | WS2025 sur vSphere 7 (hors support) : OS invité de repli, build Packer | J1 |
 
 ## 7. Jalons
 
 | Jalon | Contenu | Terminé quand |
 |---|---|---|
+| J0 | Port groups `DAC-*`, `FW-DAC01`, `ANS01` ([procédure](J0-RESEAU.md)) | `dac_probe.py` sans échec, F2 prouvé, Internet coupé |
 | J1 | Bundle offline, image WS2025, WinRM HTTPS | VM reconstruite sans Internet |
 | J2 | Forêt, DC, OU, comptes | `changed=0` au second passage |
 | J3 | PKI 2 niveaux, OCSP | Chaîne et révocation prouvées |

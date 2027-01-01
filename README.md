@@ -4,13 +4,14 @@ Déploiement, durcissement, test et audit d'un socle AD DS + AD CS à partir de 
 
 Architecture : [`docs/DAT.md`](docs/DAT.md).
 
-> **État : J1 en cours.** Rien n'est encore prouvé sur une infrastructure réelle.
+> **État : J0 en cours.** Rien n'est encore prouvé sur une infrastructure réelle.
 
 ## Jalons
 
 | Jalon | Contenu | Terminé quand | État |
 |---|---|---|---|
-| J1 | Bundle offline, image WS2025, WinRM HTTPS | VM reconstruite sans Internet | En cours |
+| J0 | Socle réseau et cloisonnement vSphere ([guide](docs/J0-RESEAU.md)) | Tests d'étanchéité sans échec | En cours |
+| J1 | Bundle offline, image WS2025, WinRM HTTPS | VM reconstruite sans Internet | Code écrit, non testé |
 | J2 | Forêt, DC, OU, comptes | `changed=0` au second passage | À faire |
 | J3 | PKI 2 niveaux, OCSP | Chaîne et révocation prouvées | À faire |
 | J4 | GPO, FAST, silos | Refus inter-tiers démontrés | À faire |
@@ -20,6 +21,7 @@ Architecture : [`docs/DAT.md`](docs/DAT.md).
 
 ```text
 .github/workflows/lint.yml       yamllint + ansible-lint
+network/                         Pare-feu VyOS et tests d'étanchéité (J0)
 offline/                         Execution Environment et bundle air-gapped
 provisioning/packer/             Gabarit vSphere, réponses d'installation, WinRM HTTPS
 docs/DAT.md                      Dossier d'architecture
@@ -53,7 +55,7 @@ comm -13 <(sed 's/^[0-9a-f]*  //' manifest.sha256 | sort) \
 
 ### Construire l'image sur vSphere (zone isolée)
 
-Prérequis : vSphere 8, ISO WS2025 dans un datastore, DHCP sur le réseau de build, certificat vCenter approuvé par la machine Packer, `xorriso`, compte vCenter autorisé à créer des VM et à téléverser dans le datastore.
+Prérequis : vSphere 7 (jalon [J0](docs/J0-RESEAU.md) ; sur vSphere 8, passer `guest_os_type = "windows2022srvNext_64Guest"`), ISO WS2025 dans un datastore, DHCP sur le réseau de build, certificat vCenter approuvé par la machine Packer, `xorriso`, compte vCenter autorisé à créer des VM et à téléverser dans le datastore.
 
 ```bash
 unzip packer/packer_*_linux_amd64.zip -d ~/bin          # depuis le bundle vérifié
