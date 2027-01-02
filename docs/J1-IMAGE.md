@@ -1,6 +1,6 @@
 # Jalon J1 : bundle offline et image Windows Server 2025 (vSphere 7)
 
-**État : build réussi sur le lab le 2027-01-02. La généralisation (§6) reste à tester.** Tout s'exécute depuis `ANS01` (`10.10.10.60`), sauf la bascule Internet (console de `FW-DAC01`). Remplacer les `<...>` ; ne jamais les versionner.
+**État : validé sur le lab le 2027-01-02** (build, template, contrôle d'un clone §6). Tout s'exécute depuis `ANS01` (`10.10.10.60`), sauf la bascule Internet (console de `FW-DAC01`). Remplacer les `<...>` ; ne jamais les versionner.
 
 ## 1. Ouvrir Internet (FW-DAC01)
 
