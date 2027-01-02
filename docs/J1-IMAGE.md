@@ -119,8 +119,9 @@ hostname                                                  # nom aléatoire WIN-.
 Get-Content $env:windir\Setup\Scripts\FirstBoot.log       # certificat créé, aucune erreur
 Get-ChildItem Cert:\LocalMachine\My | Format-List FriendlyName, NotBefore   # un seul, daté du clone
 winrm enumerate winrm/config/listener                     # HTTPS seul
+(New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 "$env:ProgramData\dac\winrm.pem").Thumbprint  # identique au listener
 ```
 
 4. Supprimer `test-clone`.
 
-Le template conserve le certificat du build et le mot de passe temporaire jusqu'au premier démarrage d'un clone : limiter qui peut le lire ou le cloner. Si l'IP du clone change, relancer `Configure-WinRMHttps.ps1 -AllowedRemoteAddress 10.10.10.60`.
+Le template conserve le certificat du build (sa clé ne survit pas au `sysprep`) et le mot de passe temporaire jusqu'au premier démarrage d'un clone : limiter qui peut le lire ou le cloner. Si l'IP du clone change, relancer `Configure-WinRMHttps.ps1 -AllowedRemoteAddress 10.10.10.60`.

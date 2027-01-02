@@ -84,7 +84,13 @@ New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * `
 
 # -Path obligatoire : -DeleteKey n'existe que sur le lecteur Cert:, et est refusé sur un pipeline vide.
 foreach ($old in $existing | Where-Object { $_.Thumbprint -ne $cert.Thumbprint }) {
-    Remove-Item -Path "Cert:\LocalMachine\My\$($old.Thumbprint)" -DeleteKey -Force
+    $path = "Cert:\LocalMachine\My\$($old.Thumbprint)"
+    try {
+        Remove-Item -Path $path -DeleteKey -Force
+    } catch {
+        # Après sysprep, la clé de l'ancien certificat n'existe plus (« Keyset does not exist »).
+        if (Test-Path -Path $path) { Remove-Item -Path $path -Force }
+    }
 }
 
 # --- Pare-feu ---
