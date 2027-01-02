@@ -1,6 +1,8 @@
 # Jalon J0 : socle réseau et cloisonnement (vSphere 7)
 
-**État : procédure non encore exécutée.** La matrice de `network/vyos-fw-dac01.cfg` a été contrôlée contre `network/tests/dac_probe.py` hors équipement, jamais sur un VyOS réel.
+**État : validé sur le lab le 2027-01-02** avec `dac_probe.py` (rôles `mgmt`, `t1`, `t2`, `ans01` : 88 cas, 0 échec). Le rôle `paw-t0` reste à jouer quand la PAW ou son clone existera.
+
+**Carte de gestion de FW-DAC01 :** la 5ᵉ carte va sur le port group `Management` de `DSwitch_MGMT`, commun aux ESXi, et non sur `VM Network` (`vSwitch0`, local à un hôte).
 
 > vSphere 7 est hors support général depuis le [2 octobre 2025](https://knowledge.broadcom.com/external/article/415405/end-of-general-support-for-vsphere-70.html). L'identifiant d'OS invité « Windows Server 2025 » n'existe [qu'à partir de l'API 8.0.0.1](https://developer.broadcom.com/xapis/vsphere-web-services-api/latest/vim.vm.GuestOsDescriptor.GuestOsIdentifier.html) : le gabarit Packer utilise `windows2019srvNext_64Guest`. Support de WS2025 sur ESXi 7 à contrôler dans le Broadcom Compatibility Guide.
 
@@ -9,8 +11,8 @@
 | Marqueur | Valeur |
 |---|---|
 | `<IP_VCENTER>` / `<FQDN_VCENTER>` | vCenter_core |
-| `<IP_FW_MGMT>` / `<PREFIXE_MGMT>` | Adresse libre pour FW-DAC01 sur `VM Network` |
-| `<GW_MGMT>` | Passerelle de `VM Network` (seulement si vCenter est dans un autre sous-réseau) |
+| `<IP_FW_MGMT>` / `<PREFIXE_MGMT>` | Adresse libre pour FW-DAC01 sur `DSwitch_MGMT / Management` |
+| `<GW_MGMT>` | Passerelle du réseau `Management` (seulement si vCenter est dans un autre sous-réseau) |
 | `<IP_DNS_AMONT>` | Résolveur accessible depuis `DSwitch_INTERNET` |
 | `<PG_INTERNET>` | Port group de sortie sur `DSwitch_INTERNET` |
 
@@ -19,6 +21,7 @@
 ### 2.1 Prérequis
 - Les **2 ESXi** sont membres de `DSwitch_INFRA`, `DSwitch_PROD`, `DSwitch_USERS`, `DSwitch_MGMT`, `DSwitch_INTERNET` (Networking > VDS > Hosts).
 - Les VLAN **110, 120, 130, 140** sont autorisés sur les trunks physiques des uplinks de ces VDS. Sinon, deux VM sur des hôtes différents ne se voient pas.
+- Le réseau `Management` de `DSwitch_MGMT` atteint `<IP_VCENTER>:443` (même réseau, ou routé via `<GW_MGMT>`).
 - Aucun de ces VLAN n'est déjà utilisé ou routé par le réseau physique (pas de SVI).
 
 ### 2.2 Dossier
@@ -59,7 +62,7 @@ Get-VDPortgroup -Name 'DAC-*' | Get-VDSecurityPolicy
 | SCSI / NIC | VMware Paravirtual / 6 × VMXNET3 |
 | CD | ISO VyOS Rolling (noter la version exacte) |
 
-Cartes, dans cet ordre : 1 `DAC-T0`, 2 `DAC-T1`, 3 `DAC-T2`, 4 `DAC-MGMT`, 5 `VM Network`, 6 `<PG_INTERNET>` (**Connect at power on décoché**). Noter la MAC de chaque carte.
+Cartes, dans cet ordre : 1 `DAC-T0`, 2 `DAC-T1`, 3 `DAC-T2`, 4 `DAC-MGMT`, 5 `Management` (`DSwitch_MGMT`), 6 `<PG_INTERNET>` (**Connect at power on décoché**). Noter la MAC de chaque carte.
 
 Démarrer, se connecter (`vyos` / `vyos`), lancer `install image`, choisir un mot de passe fort, éjecter l'ISO, redémarrer.
 
@@ -95,7 +98,7 @@ echo '<IP_VCENTER> <FQDN_VCENTER>' | sudo tee -a /etc/hosts
 
 ## 4. Configuration de FW-DAC01
 
-### 4.1 Amorçage (console), accès SSH temporaire par `VM Network`
+### 4.1 Amorçage (console), accès SSH temporaire par `Management`
 
 ```text
 configure
@@ -105,7 +108,7 @@ commit
 exit
 ```
 
-### 4.2 Préparation et copie (poste d'administration sur `VM Network`)
+### 4.2 Préparation et copie (poste d'administration joignant le réseau `Management`)
 
 Travailler sur une copie hors du dépôt :
 
@@ -196,12 +199,12 @@ Le rôle `paw-t0` demande un second clone (`10.10.10.50` en `DAC-T0`) pendant qu
 
 Réussite : `0 échec` pour chaque rôle. `jete` = bloqué ; `refused` ou `erreur` = le paquet n'a pas été bloqué, ou le montage est incomplet.
 
-### 5.4 Ancien labo et `VM Network`
+### 5.4 Ancien labo et réseau `Management`
 
 Un ancien labo éteint ne répond pas : un délai dépassé vers ses adresses ne prouve rien. Prouver le cloisonnement ainsi :
 
 ```bash
-# ANS01 : un hôte ALLUMÉ de VM Network (ex. un ESXi) doit être inaccessible
+# ANS01 : un hôte ALLUMÉ du réseau Management (ex. un ESXi) doit être inaccessible
 python3 network/tests/dac_probe.py probe ans01 --extra-deny <IP_ESXI>:443
 ```
 
@@ -223,7 +226,7 @@ show ip route
 Sorties de `dac_probe.py`, `show configuration commands` (expurgé), `show version`, liste des cartes réseau.
 
 ## 6. Retour arrière
-Éteindre et supprimer les VM du dossier, puis supprimer les 4 port groups `DAC-*`. Aucun objet existant (VDS, `VM Network`, ancien labo) n'est modifié.
+Éteindre et supprimer les VM du dossier, puis supprimer les 4 port groups `DAC-*`. Aucun objet existant (VDS, `Management`, `VM Network`, ancien labo) n'est modifié.
 
 ## 7. Suite : J1
 Sur ANS01 : Packer avec `network = "DAC-T0"`, `folder = "Lab-Domain-as-Code"` (DHCP `.200` à `.220` fourni par FW-DAC01).
