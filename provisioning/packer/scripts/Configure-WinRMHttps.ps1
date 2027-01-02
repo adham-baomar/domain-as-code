@@ -82,7 +82,7 @@ Get-ChildItem -Path WSMan:\localhost\Listener | Remove-Item -Recurse -Force
 New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * `
     -CertificateThumbPrint $cert.Thumbprint -Force | Out-Null
 
-$existing | Where-Object { $_.Thumbprint -ne $cert.Thumbprint } | Remove-Item -Force
+$existing | Where-Object { $_.Thumbprint -ne $cert.Thumbprint } | Remove-Item -DeleteKey -Force
 
 # --- Pare-feu ---
 Set-NetFirewallProfile -Profile Domain, Private, Public -Enabled True
