@@ -9,17 +9,31 @@ case "${1:-}" in
     off) op='set' ;;
     *) echo "Usage : $0 on|off" >&2; exit 1 ;;
 esac
-source /opt/vyatta/etc/functions/script-template
-configure
-$op interfaces ethernet eth5 disable
-$op nat source rule 900 disable
-$op firewall ipv4 forward filter rule 890 disable
-$op firewall ipv4 forward filter rule 910 disable
-if ! commit; then
-    echo "Commit refusé (ou aucun changement à appliquer) : état inchangé" >&2
-    # shellcheck disable=SC2242  # "exit discard" est la commande VyOS, pas celle du shell
-    exit discard
-    builtin exit 1
+
+# Wrapper et non script-template : sous VyOS Rolling, "$op ..." y échoue (Invalid command).
+cfg=/opt/vyatta/sbin/vyatta-cfg-cmd-wrapper
+
+"$cfg" begin || exit 1
+# "|| true" : nœud déjà dans l'état voulu (script rejouable).
+"$cfg" "$op" interfaces ethernet eth5 disable || true
+"$cfg" "$op" nat source rule 900 disable || true
+"$cfg" "$op" firewall ipv4 forward filter rule 890 disable || true
+"$cfg" "$op" firewall ipv4 forward filter rule 910 disable || true
+if "$cfg" commit; then
+    "$cfg" save
+else
+    echo "Commit sans effet ou refusé" >&2
+    "$cfg" discard || true
 fi
-save
-exit
+"$cfg" end
+
+# Les erreurs ci-dessus sont tolérées : contrôler l'état réel de la carte Internet.
+state=off
+if ip -o link show eth5 | grep -q '[<,]UP[,>]'; then
+    state=on
+fi
+if [ "$state" != "$1" ]; then
+    echo "ECHEC : Internet est '$state', '$1' demandé" >&2
+    exit 1
+fi
+echo "Internet : $state"

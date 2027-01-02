@@ -4,7 +4,7 @@
 |---|---|
 | Version | 0.3 (conception) |
 | Date | 2027-01-01 |
-| Statut | Architecture cible. Rien n'est encore implémenté ni prouvé. |
+| Statut | Architecture cible. Seul le cloisonnement réseau J0 est validé sur le lab (serveurs simulés). |
 | Domaine de référence | `lab.local` (données fictives) |
 
 Marqueur **[À VALIDER]** : hypothèse à démontrer avant d'être considérée comme acquise (liste au §6).
@@ -179,7 +179,7 @@ Objets : `DCs` = `10.10.10.11`, `.12` ; `SUBCA` = `.21` ; `PKI` = `.22` ; `PAW-T
 | N5 | ANS01, PAW-T0 | `DAC-MGMT` | TCP 443 | Administration (réservé) |
 | N6 | PAW-T0 | `DAC-MGMT` | TCP 902 (console) | Administration |
 | N7 | `DAC-MGMT` | DCs | TCP/UDP 53 ; UDP 123 | Nom et temps |
-| F2 | ANS01 | `<IP_VCENTER>` (`VM Network`) | TCP 443, NAT source | F2, build Packer |
+| F2 | ANS01 | `<IP_VCENTER>` (via `Management`) | TCP 443, NAT source | F2, build Packer |
 | N8 | Tout | Tout | **Refus journalisé** | Défaut |
 
 Aucun flux n'est initié de T0 vers T1 ou T2, ni entre T1 et T2. Les flux internes à un VLAN (F1, F3, F4, F8, F11) ne traversent pas le pare-feu réseau : ils relèvent du pare-feu Windows (GPO, jalon J4).
@@ -218,10 +218,10 @@ Repli si la preuve échoue : niveau KDC « *Always provide claims* », consigné
 
 | Rubrique | Contenu |
 |---|---|
-| Écart | vCenter reste sur `VM Network`, non segmenté ; `FW-DAC01` relie ce réseau au lab |
+| Écart | vCenter reste sur `VM Network`, non segmenté ; `FW-DAC01` relie le réseau de gestion (`DSwitch_MGMT / Management`) au lab |
 | Justification | vCenter existant conservé sur son adresse |
 | Risque | Le pare-feu du lab a une patte sur le réseau de gestion |
-| Compensation | Seul F2 (ANS01 vers `<IP_VCENTER>:443`) est transmis ; SSH du pare-feu refusé côté `VM Network` ; aucune règle entrante |
+| Compensation | Seul F2 (ANS01 vers `<IP_VCENTER>:443`) est transmis ; SSH du pare-feu refusé côté `Management` ; aucune règle entrante |
 
 #### EXC-05 : sortie Internet temporaire
 

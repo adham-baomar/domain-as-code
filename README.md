@@ -4,13 +4,13 @@ Déploiement, durcissement, test et audit d'un socle AD DS + AD CS à partir de 
 
 Architecture : [`docs/DAT.md`](docs/DAT.md).
 
-> **État : J0 en cours.** Rien n'est encore prouvé sur une infrastructure réelle.
+> **État : J0 validé sur le lab (2027-01-02).** J1 reste à prouver sur une infrastructure réelle.
 
 ## Jalons
 
 | Jalon | Contenu | Terminé quand | État |
 |---|---|---|---|
-| J0 | Socle réseau et cloisonnement vSphere ([guide](docs/J0-RESEAU.md)) | Tests d'étanchéité sans échec | En cours |
+| J0 | Socle réseau et cloisonnement vSphere ([guide](docs/J0-RESEAU.md)) | Tests d'étanchéité sans échec | Validé (lab) |
 | J1 | Bundle offline, image WS2025, WinRM HTTPS | VM reconstruite sans Internet | Code écrit, non testé |
 | J2 | Forêt, DC, OU, comptes | `changed=0` au second passage | À faire |
 | J3 | PKI 2 niveaux, OCSP | Chaîne et révocation prouvées | À faire |
