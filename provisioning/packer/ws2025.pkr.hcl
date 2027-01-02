@@ -19,6 +19,11 @@ variable "vcenter_password" {
 variable "datacenter" { type = string }
 variable "cluster" { type = string }
 variable "datastore" { type = string }
+variable "host" {
+  type        = string
+  description = "ESXi cible. Obligatoire si le cluster n'a pas DRS ou si le datastore est local."
+  default     = ""
+}
 variable "folder" {
   type    = string
   default = ""
@@ -34,9 +39,14 @@ variable "vm_name" {
   default = "tpl-ws2025"
 }
 variable "guest_os_type" {
-  type    = string
+  type = string
   # vSphere 7 : pas d'identifiant WS2025 ; sur vSphere 8, "windows2022srvNext_64Guest".
   default = "windows2019srvNext_64Guest"
+}
+variable "vm_version" {
+  type        = number
+  description = "Version matérielle : 19 = ESXi 7.0 U2 et suivants."
+  default     = 19
 }
 variable "iso_path" {
   type        = string
@@ -95,11 +105,13 @@ source "vsphere-iso" "ws2025" {
 
   datacenter = var.datacenter
   cluster    = var.cluster
+  host       = var.host
   datastore  = var.datastore
   folder     = var.folder
 
   vm_name              = var.vm_name
   guest_os_type        = var.guest_os_type
+  vm_version           = var.vm_version
   firmware             = "efi-secure"
   CPUs                 = 2
   RAM                  = 4096
