@@ -82,7 +82,10 @@ Get-ChildItem -Path WSMan:\localhost\Listener | Remove-Item -Recurse -Force
 New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * `
     -CertificateThumbPrint $cert.Thumbprint -Force | Out-Null
 
-$existing | Where-Object { $_.Thumbprint -ne $cert.Thumbprint } | Remove-Item -DeleteKey -Force
+# -Path obligatoire : -DeleteKey n'existe que sur le lecteur Cert:, et est refusé sur un pipeline vide.
+foreach ($old in $existing | Where-Object { $_.Thumbprint -ne $cert.Thumbprint }) {
+    Remove-Item -Path "Cert:\LocalMachine\My\$($old.Thumbprint)" -DeleteKey -Force
+}
 
 # --- Pare-feu ---
 Set-NetFirewallProfile -Profile Domain, Private, Public -Enabled True
