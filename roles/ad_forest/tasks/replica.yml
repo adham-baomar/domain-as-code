@@ -1,0 +1,30 @@
+---
+- name: Lire le rôle de la machine
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      (Get-CimInstance -ClassName Win32_ComputerSystem).DomainRole -ge 4
+  register: ad_forest_is_dc
+
+- name: Pointer le DNS vers le premier DC avant la promotion
+  ansible.windows.win_dns_client:
+    adapter_names: "*"
+    dns_servers:
+      - "{{ hostvars[groups['ad_primary'][0]].ansible_host }}"
+  when: not ad_forest_is_dc.output[0]
+
+- name: Promouvoir en contrôleur de domaine réplica
+  microsoft.ad.domain_controller:
+    dns_domain_name: "{{ dac_domain_name }}"
+    domain_admin_user: "Administrator@{{ dac_domain_name }}"
+    domain_admin_password: "{{ dac_bootstrap_password }}"
+    safe_mode_password: "{{ dac_dsrm_password }}"
+    replication_source_dc: "{{ groups['ad_primary'][0] }}.{{ dac_domain_name }}"
+    install_dns: true
+    state: domain_controller
+    reboot: true
+    reboot_timeout: "{{ ad_forest_reboot_timeout }}"
+  no_log: true
+
+- name: Attendre l'annuaire
+  ansible.builtin.include_tasks: wait_adws.yml

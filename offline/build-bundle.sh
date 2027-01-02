@@ -69,6 +69,9 @@ cp "$OFFLINE_DIR"/{execution-environment.yml,requirements.yml,requirements.txt,b
 "$RUNTIME" image inspect --format '{{.Id}}' "$IMAGE" > "$OUT/ee/image-id.txt"
 printf 'commit=%s\nbase_image=%s\nimage=%s\n' "$COMMIT" "$BASE_IMAGE" "$IMAGE" > "$OUT/bundle.env"
 
+log "Terraform, provider vSphere, Pester"
+"$OFFLINE_DIR/fetch-j2-tools.sh" "$OUT"
+
 log "Manifeste SHA-256"
 (
   cd "$OUT"

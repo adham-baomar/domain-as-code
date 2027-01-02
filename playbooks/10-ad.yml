@@ -1,0 +1,54 @@
+---
+- name: Contrôles préalables
+  hosts: dcs
+  gather_facts: false
+  tasks:
+    - name: Vérifier la présence des secrets
+      ansible.builtin.assert:
+        that:
+          - dac_bootstrap_password | length >= 20
+          - dac_dsrm_password | length >= 20
+          - dac_adm_t0_password | length >= 20
+          - dac_adm_t1_password | length >= 14
+          - dac_adm_t2_password | length >= 14
+          - dac_svc_deploy_t0_password | length >= 20
+        quiet: true
+        fail_msg: Secret absent ou trop court (voir docs/J2-AD.md).
+      run_once: true
+      delegate_to: localhost
+    - name: Vérifier la connexion et la validation TLS
+      ansible.windows.win_ping:
+
+- name: Créer la forêt sur le premier DC
+  hosts: ad_primary
+  gather_facts: false
+  tasks:
+    - name: Promouvoir le premier DC
+      ansible.builtin.include_role:
+        name: ad_forest
+        tasks_from: primary
+
+- name: Ajouter le DC réplica
+  hosts: ad_replica
+  gather_facts: false
+  tasks:
+    - name: Promouvoir le DC réplica
+      ansible.builtin.include_role:
+        name: ad_forest
+        tasks_from: replica
+
+- name: Croiser la résolution DNS des DC
+  hosts: dcs
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: Configurer les serveurs DNS
+      ansible.builtin.include_role:
+        name: ad_forest
+        tasks_from: dns
+
+- name: Créer l'arborescence Tiering
+  hosts: ad_primary
+  gather_facts: false
+  roles:
+    - ad_tiering

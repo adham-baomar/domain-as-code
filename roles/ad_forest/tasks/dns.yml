@@ -1,0 +1,5 @@
+---
+- name: DNS sur l'autre DC puis sur soi-même
+  ansible.windows.win_dns_client:
+    adapter_names: "*"
+    dns_servers: "{{ (groups['dcs'] | difference([inventory_hostname]) | map('extract', hostvars, 'ansible_host') | list) + ['127.0.0.1'] }}"

@@ -4,7 +4,7 @@ Déploiement, durcissement, test et audit d'un socle AD DS + AD CS à partir de 
 
 Architecture : [`docs/DAT.md`](docs/DAT.md).
 
-> **État : J0 et J1 validés sur le lab (2027-01-02).** Prochain jalon : J2.
+> **État : J0 et J1 validés sur le lab (2027-01-02).** J2 écrit, à exécuter sur le lab.
 
 ## Jalons
 
@@ -12,7 +12,7 @@ Architecture : [`docs/DAT.md`](docs/DAT.md).
 |---|---|---|---|
 | J0 | Socle réseau et cloisonnement vSphere ([guide](docs/J0-RESEAU.md)) | Tests d'étanchéité sans échec | Validé (lab) |
 | J1 | Bundle offline, image WS2025, WinRM HTTPS | VM reconstruite sans Internet | Validé (lab) |
-| J2 | Forêt, DC, OU, comptes | `changed=0` au second passage | À faire |
+| J2 | Forêt, DC, OU, comptes ([guide](docs/J2-AD.md)) | `changed=0` au second passage | À valider |
 | J3 | PKI 2 niveaux, OCSP | Chaîne et révocation prouvées | À faire |
 | J4 | GPO, FAST, silos | Refus inter-tiers démontrés | À faire |
 | J5 | Rempart, preuves | Une régression injectée fait échouer le pipeline | À faire |
@@ -24,6 +24,9 @@ Architecture : [`docs/DAT.md`](docs/DAT.md).
 network/                         Pare-feu VyOS et tests d'étanchéité (J0)
 offline/                         Execution Environment et bundle air-gapped
 provisioning/packer/             Gabarit vSphere, réponses d'installation, WinRM HTTPS
+provisioning/terraform/          VM DC01 et DC02 (J2)
+roles/, playbooks/, inventory/   Forêt AD et Tiering (J2)
+tests/pester/ad/                 Tests Pester v5 (J2)
 docs/DAT.md                      Dossier d'architecture
 ```
 
