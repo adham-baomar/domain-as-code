@@ -1,6 +1,6 @@
 # Jalon J1 : bundle offline et image Windows Server 2025 (vSphere 7)
 
-**État : non testé sur le lab.** Tout s'exécute depuis `ANS01` (`10.10.10.60`), sauf la bascule Internet (console de `FW-DAC01`). Remplacer les `<...>` ; ne jamais les versionner.
+**État : build réussi sur le lab le 2027-01-02. La généralisation (§6) reste à tester.** Tout s'exécute depuis `ANS01` (`10.10.10.60`), sauf la bascule Internet (console de `FW-DAC01`). Remplacer les `<...>` ; ne jamais les versionner.
 
 ## 1. Ouvrir Internet (FW-DAC01)
 
@@ -104,4 +104,23 @@ unset PKR_VAR_vcenter_password PKR_VAR_admin_password
 
 En cas d'échec : relancer avec `PACKER_LOG=1 PACKER_LOG_PATH=~/packer.log` et `-force` si la VM `tpl-ws2025` existe encore.
 
-Réussite : le build se termine et affiche les deux règles `DAC-WinRM-*` et le certificat public. La VM n'est pas généralisée (pas de `sysprep`).
+Réussite : le build se termine, affiche les deux règles `DAC-WinRM-*` et le certificat public, puis `sysprep` éteint la VM et elle devient le template `tpl-ws2025`.
+
+Si `tpl-ws2025` existe déjà, `packer build -force` la **supprime** avant de reconstruire. En cas d'échec de `sysprep` : `C:\Windows\System32\Sysprep\Panther\setuperr.log` dans la VM.
+
+## 6. Contrôler un clone
+
+1. vCenter : clic droit sur `tpl-ws2025` > **New VM from This Template**, nom `test-clone`, dossier `Lab-Domain-as-Code`, réseau `DAC-T0`, sans spécification de personnalisation.
+2. Console : définir le mot de passe `Administrator` demandé au premier démarrage.
+3. Dans le clone :
+
+```powershell
+hostname                                                  # nom aléatoire WIN-...
+Get-Content $env:windir\Setup\Scripts\FirstBoot.log       # certificat créé, aucune erreur
+Get-ChildItem Cert:\LocalMachine\My | Format-List FriendlyName, NotBefore   # un seul, daté du clone
+winrm enumerate winrm/config/listener                     # HTTPS seul
+```
+
+4. Supprimer `test-clone`.
+
+Le template conserve le certificat du build et le mot de passe temporaire jusqu'au premier démarrage d'un clone : limiter qui peut le lire ou le cloner. Si l'IP du clone change, relancer `Configure-WinRMHttps.ps1 -AllowedRemoteAddress 10.10.10.60`.

@@ -4,14 +4,14 @@ Déploiement, durcissement, test et audit d'un socle AD DS + AD CS à partir de 
 
 Architecture : [`docs/DAT.md`](docs/DAT.md).
 
-> **État : J0 validé sur le lab (2027-01-02).** J1 reste à prouver sur une infrastructure réelle.
+> **État : J0 validé sur le lab (2027-01-02).** J1 : image construite sur vSphere 7 ; template généralisé à tester.
 
 ## Jalons
 
 | Jalon | Contenu | Terminé quand | État |
 |---|---|---|---|
 | J0 | Socle réseau et cloisonnement vSphere ([guide](docs/J0-RESEAU.md)) | Tests d'étanchéité sans échec | Validé (lab) |
-| J1 | Bundle offline, image WS2025, WinRM HTTPS | VM reconstruite sans Internet | Code écrit, non testé |
+| J1 | Bundle offline, image WS2025, WinRM HTTPS | VM reconstruite sans Internet | Image construite, clone à tester |
 | J2 | Forêt, DC, OU, comptes | `changed=0` au second passage | À faire |
 | J3 | PKI 2 niveaux, OCSP | Chaîne et révocation prouvées | À faire |
 | J4 | GPO, FAST, silos | Refus inter-tiers démontrés | À faire |
@@ -71,7 +71,7 @@ packer validate -var-file=ws2025.pkrvars.hcl .
 packer build -var-file=ws2025.pkrvars.hcl .
 ```
 
-Réussite : le build se termine, affiche les deux règles `DAC-WinRM-*` et le certificat public. La VM n'est pas généralisée (pas de `sysprep`) : ne pas la cloner telle quelle pour des DC.
+Réussite : le build se termine, affiche les deux règles `DAC-WinRM-*` et le certificat public. Le build généralise la VM (`sysprep`) et la convertit en template.
 
 ### Fichier de réponses
 

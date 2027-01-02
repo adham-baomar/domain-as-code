@@ -58,7 +58,7 @@ variable "tools_iso_path" {
 }
 variable "convert_to_template" {
   type    = bool
-  default = false
+  default = true
 }
 
 # --- Système ---
@@ -130,6 +130,8 @@ source "vsphere-iso" "ws2025" {
   cd_files = [
     "${path.root}/scripts/Configure-WinRMHttps.ps1",
     "${path.root}/scripts/Install-VMwareTools.ps1",
+    "${path.root}/scripts/Invoke-FirstBoot.ps1",
+    "${path.root}/scripts/unattend-clone.xml",
   ]
   cd_content = {
     "autounattend.xml" = templatefile("${path.root}/unattend.xml", {
@@ -155,7 +157,9 @@ source "vsphere-iso" "ws2025" {
   # EXC-03 (DAT) : certificat auto-signé créé pendant l'installation, impossible à épingler à l'avance.
   winrm_insecure = true
 
-  shutdown_command = "shutdown.exe /s /t 10 /f"
+  # L'arrêt généralise l'image (nouveau SID au clonage).
+  shutdown_command = "C:\\Windows\\System32\\Sysprep\\sysprep.exe /generalize /oobe /mode:vm /shutdown /quiet /unattend:C:\\Windows\\Setup\\Scripts\\unattend-clone.xml"
+  shutdown_timeout = "30m"
   remove_cdrom     = true
   # Le CD de réponses contient le mot de passe temporaire : le supprimer du datastore.
   remote_cache_cleanup = true
@@ -175,5 +179,10 @@ build {
       "Get-NetFirewallRule -Name 'DAC-WinRM-HTTP-Block', 'DAC-WinRM-HTTPS-In' | Format-Table Name, Enabled, Action",
       "Get-Content \"$env:ProgramData\\dac\\winrm.pem\"",
     ]
+  }
+
+  provisioner "powershell" {
+    script           = "${path.root}/scripts/Prepare-Generalize.ps1"
+    environment_vars = ["DAC_ALLOWED_REMOTE=${var.winrm_allowed_remote}"]
   }
 }
