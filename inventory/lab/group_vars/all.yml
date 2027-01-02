@@ -1,0 +1,15 @@
+---
+# Aucun secret ici : variables d'environnement, ou vault_* dans group_vars/all/vault.yml chiffré (ignoré par Git).
+dac_domain_name: lab.local
+dac_domain_netbios: LAB
+dac_domain_dn: "{{ dac_domain_name.split('.') | map('regex_replace', '^', 'DC=') | join(',') }}"
+
+# Administrator local des clones, puis Administrator du domaine après la promotion.
+dac_bootstrap_password: "{{ vault_dac_bootstrap_password | default(lookup('ansible.builtin.env', 'DAC_BOOTSTRAP_PASSWORD')) }}"
+dac_dsrm_password: "{{ vault_dac_dsrm_password | default(lookup('ansible.builtin.env', 'DAC_DSRM_PASSWORD')) }}"
+dac_adm_t0_password: "{{ vault_dac_adm_t0_password | default(lookup('ansible.builtin.env', 'DAC_ADM_T0_PASSWORD')) }}"
+dac_adm_t1_password: "{{ vault_dac_adm_t1_password | default(lookup('ansible.builtin.env', 'DAC_ADM_T1_PASSWORD')) }}"
+dac_adm_t2_password: "{{ vault_dac_adm_t2_password | default(lookup('ansible.builtin.env', 'DAC_ADM_T2_PASSWORD')) }}"
+dac_svc_deploy_t0_password: "{{ vault_dac_svc_deploy_t0_password | default(lookup('ansible.builtin.env', 'DAC_SVC_DEPLOY_T0_PASSWORD')) }}"
+
+dac_cert_dir: "{{ lookup('ansible.builtin.env', 'DAC_CERT_DIR') | default(lookup('ansible.builtin.env', 'HOME') ~ '/dac-certs', true) }}"

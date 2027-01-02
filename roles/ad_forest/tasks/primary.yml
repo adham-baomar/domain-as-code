@@ -1,0 +1,15 @@
+---
+- name: Créer la forêt au niveau fonctionnel Windows Server 2025
+  microsoft.ad.domain:
+    dns_domain_name: "{{ dac_domain_name }}"
+    domain_netbios_name: "{{ dac_domain_netbios }}"
+    forest_mode: "{{ ad_forest_functional_level }}"
+    domain_mode: "{{ ad_forest_functional_level }}"
+    safe_mode_password: "{{ dac_dsrm_password }}"
+    install_dns: true
+    reboot: true
+    reboot_timeout: "{{ ad_forest_reboot_timeout }}"
+  no_log: true
+
+- name: Attendre l'annuaire
+  ansible.builtin.include_tasks: wait_adws.yml

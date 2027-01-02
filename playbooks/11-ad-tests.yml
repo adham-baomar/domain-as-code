@@ -1,0 +1,80 @@
+---
+- name: Exécuter les tests Pester du jalon J2
+  hosts: ad_primary
+  gather_facts: false
+  vars:
+    dac_pester_version: 5.9.1
+    dac_pester_sha256: 1b18c45f1187f8a7b7a4de66b3fe7333a97d78efd1519c26029558fff432273a
+    dac_pester_nupkg: "{{ lookup('ansible.builtin.env', 'DAC_PESTER_NUPKG') }}"
+    dac_remote_dir: C:\ProgramData\dac
+    dac_report_dir: "{{ playbook_dir }}/../evidence-{{ lookup('ansible.builtin.pipe', 'date -u +%Y%m%d') }}/pester"
+  tasks:
+    - name: Créer le dossier de travail
+      ansible.windows.win_file:
+        path: "{{ dac_remote_dir }}\\tests"
+        state: directory
+
+    - name: Copier le paquet Pester
+      ansible.windows.win_copy:
+        src: "{{ dac_pester_nupkg }}"
+        dest: "{{ dac_remote_dir }}\\pester.zip"
+
+    - name: Installer Pester après contrôle de l'empreinte
+      ansible.windows.win_powershell:
+        parameters:
+          Zip: "{{ dac_remote_dir }}\\pester.zip"
+          Sha256: "{{ dac_pester_sha256 }}"
+          Version: "{{ dac_pester_version }}"
+        script: |
+          param($Zip, $Sha256, $Version)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $target = "$env:ProgramFiles\WindowsPowerShell\Modules\Pester\$Version"
+          if (Test-Path "$target\Pester.psd1") { return }
+          if ((Get-FileHash $Zip -Algorithm SHA256).Hash -ne $Sha256) { throw 'Empreinte Pester inattendue.' }
+          $tmp = "$env:ProgramData\dac\pester"
+          Expand-Archive -Path $Zip -DestinationPath $tmp -Force
+          New-Item -ItemType Directory -Path $target -Force | Out-Null
+          Copy-Item -Path "$tmp\tools\*" -Destination $target -Recurse -Force
+          Remove-Item -Path $tmp -Recurse -Force
+          $Ansible.Changed = $true
+
+    - name: Copier les tests
+      ansible.windows.win_copy:
+        src: "{{ playbook_dir }}/../tests/pester/ad/"
+        dest: "{{ dac_remote_dir }}\\tests\\ad\\"
+
+    # Double saut vers DC02 : il faut une ouverture de session avec identifiants (become).
+    - name: Lancer Pester
+      ansible.windows.win_powershell:
+        parameters:
+          DomainName: "{{ dac_domain_name }}"
+          Report: "{{ dac_remote_dir }}\\tests\\ad-results.xml"
+          PesterVersion: "{{ dac_pester_version }}"
+        script: |
+          param($DomainName, $Report, $PesterVersion)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          & "$env:ProgramData\dac\tests\ad\Invoke-AdTests.ps1" -DomainName $DomainName -OutputPath $Report -PesterVersion $PesterVersion
+      register: dac_pester
+      failed_when: false
+      become: true
+      become_method: ansible.builtin.runas
+      vars:
+        ansible_become_user: "Administrator@{{ dac_domain_name }}"
+        ansible_become_password: "{{ dac_bootstrap_password }}"
+
+    - name: Rapatrier le rapport NUnitXml
+      ansible.builtin.fetch:
+        src: "{{ dac_remote_dir }}\\tests\\ad-results.xml"
+        dest: "{{ dac_report_dir }}/ad-results.xml"
+        flat: true
+
+    - name: Exiger zéro échec
+      ansible.builtin.assert:
+        that:
+          - dac_pester.output | length > 0
+          - (dac_pester.output | last).Failed == 0
+          - (dac_pester.output | last).Passed > 0
+        fail_msg: "Tests en échec : {{ dac_pester.output | default([]) }} {{ dac_pester.error | default([]) }}"
+        success_msg: "{{ (dac_pester.output | last).Passed }} tests réussis."

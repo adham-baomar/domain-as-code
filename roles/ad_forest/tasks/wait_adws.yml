@@ -1,0 +1,11 @@
+---
+- name: Attendre les services Web AD
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      $limit = (Get-Date).AddMinutes(15)
+      while ($true) {
+          try { $null = Get-ADDomain -Server localhost; break }
+          catch { if ((Get-Date) -gt $limit) { throw }; Start-Sleep -Seconds 10 }
+      }

@@ -1,0 +1,53 @@
+---
+# Ordre significatif : un parent précède ses enfants. parent "" = racine du domaine.
+ad_tiering_ous:
+  - {name: Tier 0, parent: ""}
+  - {name: Tier 1, parent: ""}
+  - {name: Tier 2, parent: ""}
+  - {name: Staging, parent: ""}
+  - {name: Accounts, parent: OU=Tier 0}
+  - {name: Groups, parent: OU=Tier 0}
+  - {name: Servers, parent: OU=Tier 0}
+  - {name: PAW, parent: OU=Tier 0}
+  - {name: Service Accounts, parent: OU=Tier 0}
+  - {name: Accounts, parent: OU=Tier 1}
+  - {name: Groups, parent: OU=Tier 1}
+  - {name: Servers, parent: OU=Tier 1}
+  - {name: PAW, parent: OU=Tier 1}
+  - {name: Accounts, parent: OU=Tier 2}
+  - {name: Groups, parent: OU=Tier 2}
+  - {name: Workstations, parent: OU=Tier 2}
+
+ad_tiering_groups:
+  - {name: GG-ADM-T0, ou: "OU=Groups,OU=Tier 0"}
+  - {name: GG-ACCES-PAW-T0, ou: "OU=Groups,OU=Tier 0"}
+  - {name: GG-ADM-T1, ou: "OU=Groups,OU=Tier 1"}
+  - {name: GG-ADM-T2, ou: "OU=Groups,OU=Tier 2"}
+  - {name: GG-COM-T2, ou: "OU=Groups,OU=Tier 2"}
+
+ad_tiering_accounts:
+  - {name: adm-t0, ou: "OU=Accounts,OU=Tier 0", groups: [GG-ADM-T0, Protected Users], password: "{{ dac_adm_t0_password }}"}
+  - {name: adm-t1, ou: "OU=Accounts,OU=Tier 1", groups: [GG-ADM-T1, Protected Users], password: "{{ dac_adm_t1_password }}"}
+  - {name: adm-t2, ou: "OU=Accounts,OU=Tier 2", groups: [GG-ADM-T2, Protected Users], password: "{{ dac_adm_t2_password }}"}
+
+# EXC-01 (DAT) : créé désactivé, sans groupe privilégié. Son activation est manuelle.
+ad_tiering_deploy_account:
+  name: svc-deploy-t0
+  ou: "OU=Service Accounts,OU=Tier 0"
+
+# GG-ADM-T0 administre le domaine. T1 et T2 n'ont aucun droit sur le domaine (délégations au J4).
+ad_tiering_domain_admin_groups:
+  - GG-ADM-T0
+
+ad_tiering_fgpp:
+  name: PSO-T0
+  precedence: 10
+  min_length: 20
+  history: 24
+  max_age_days: 60
+  min_age_days: 1
+  lockout_threshold: 5
+  lockout_minutes: 30
+  subjects:
+    - GG-ADM-T0
+    - svc-deploy-t0

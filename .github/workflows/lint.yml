@@ -26,8 +26,30 @@ jobs:
       - name: Installer les outils
         run: pip install ansible-core==2.21.7 ansible-lint==26.11.1 yamllint==1.38.0
 
+      - name: Collections Ansible
+        run: ansible-galaxy collection install -r offline/requirements.yml
+
       - name: yamllint
         run: yamllint --strict .
 
       - name: ansible-lint
         run: ansible-lint
+
+  terraform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: fmt et validate
+        run: |
+          offline/fetch-j2-tools.sh "$RUNNER_TEMP/tools"
+          unzip -q "$RUNNER_TEMP/tools/terraform/terraform_1.17.3_linux_amd64.zip" terraform -d "$RUNNER_TEMP/bin"
+          export TF_CLI_CONFIG_FILE="$RUNNER_TEMP/tools/terraform/offline.tfrc"
+          cd provisioning/terraform
+          "$RUNNER_TEMP/bin/terraform" fmt -check
+          "$RUNNER_TEMP/bin/terraform" init -backend=false -input=false -lockfile=readonly
+          "$RUNNER_TEMP/bin/terraform" validate

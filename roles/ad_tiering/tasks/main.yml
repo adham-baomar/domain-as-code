@@ -1,0 +1,142 @@
+---
+- name: Interdire la jonction de machines aux utilisateurs (MachineAccountQuota = 0)
+  microsoft.ad.object:
+    identity: "{{ dac_domain_dn }}"
+    name: "{{ dac_domain_name.split('.')[0] }}"
+    attributes:
+      set:
+        ms-DS-MachineAccountQuota: 0
+
+- name: Créer les OU Tiering
+  microsoft.ad.ou:
+    name: "{{ item.name }}"
+    path: "{{ (item.parent ~ ',' if item.parent else '') ~ dac_domain_dn }}"
+    protect_from_deletion: true
+    state: present
+  loop: "{{ ad_tiering_ous }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.parent }}"
+
+- name: Placer les nouveaux comptes machine dans Staging
+  ansible.windows.win_powershell:
+    parameters:
+      Target: "OU=Staging,{{ dac_domain_dn }}"
+    script: |
+      param([string]$Target)
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = (Get-ADDomain).ComputersContainer -ne $Target
+      if ($Ansible.Changed) {
+          $null = redircmp.exe $Target
+          if ($LASTEXITCODE -ne 0) { throw "redircmp a échoué ($LASTEXITCODE)" }
+      }
+
+- name: Créer les groupes d'administration
+  microsoft.ad.group:
+    name: "{{ item.name }}"
+    path: "{{ item.ou }},{{ dac_domain_dn }}"
+    scope: global
+    category: security
+    state: present
+  loop: "{{ ad_tiering_groups }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Créer les comptes d'administration
+  microsoft.ad.user:
+    name: "{{ item.name }}"
+    upn: "{{ item.name }}@{{ dac_domain_name }}"
+    path: "{{ item.ou }},{{ dac_domain_dn }}"
+    password: "{{ item.password }}"
+    update_password: on_create
+    groups:
+      add: "{{ item.groups }}"
+    attributes:
+      set:
+        msDS-SupportedEncryptionTypes: 24
+    state: present
+  loop: "{{ ad_tiering_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Chercher le compte de déploiement
+  microsoft.ad.object_info:
+    filter: "sAMAccountName -eq '{{ ad_tiering_deploy_account.name }}'"
+  register: ad_tiering_deploy_found
+
+# "enabled" n'est posé qu'à la création : un rejeu pendant une fenêtre EXC-01 ne coupe pas le compte.
+- name: Créer le compte de déploiement désactivé (EXC-01)
+  microsoft.ad.user:
+    name: "{{ ad_tiering_deploy_account.name }}"
+    upn: "{{ ad_tiering_deploy_account.name }}@{{ dac_domain_name }}"
+    path: "{{ ad_tiering_deploy_account.ou }},{{ dac_domain_dn }}"
+    password: "{{ dac_svc_deploy_t0_password }}"
+    update_password: on_create
+    enabled: "{{ false if ad_tiering_deploy_found.objects | length == 0 else omit }}"
+    groups:
+      add:
+        - Protected Users
+    attributes:
+      set:
+        msDS-SupportedEncryptionTypes: 24
+    state: present
+  no_log: true
+
+- name: Marquer les comptes d'administration non délégables
+  ansible.windows.win_powershell:
+    parameters:
+      Names: "{{ (ad_tiering_accounts | map(attribute='name') | list) + [ad_tiering_deploy_account.name] }}"
+    script: |
+      param([string[]]$Names)
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      foreach ($name in $Names) {
+          if (-not (Get-ADUser -Identity $name -Properties AccountNotDelegated).AccountNotDelegated) {
+              Set-ADAccountControl -Identity $name -AccountNotDelegated $true
+              $Ansible.Changed = $true
+          }
+      }
+
+- name: Donner l'administration du domaine au seul groupe T0
+  microsoft.ad.group:
+    identity: Domain Admins
+    name: Domain Admins
+    members:
+      add: "{{ ad_tiering_domain_admin_groups }}"
+    state: present
+
+- name: Appliquer la politique de mots de passe renforcée T0 (FGPP)
+  ansible.windows.win_powershell:
+    parameters:
+      Policy: "{{ ad_tiering_fgpp }}"
+    script: |
+      param($Policy)
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      $name = [string]$Policy.name
+      $wanted = @{
+          Precedence                  = [int]$Policy.precedence
+          MinPasswordLength           = [int]$Policy.min_length
+          PasswordHistoryCount        = [int]$Policy.history
+          MaxPasswordAge              = New-TimeSpan -Days $Policy.max_age_days
+          MinPasswordAge              = New-TimeSpan -Days $Policy.min_age_days
+          LockoutThreshold            = [int]$Policy.lockout_threshold
+          LockoutDuration             = New-TimeSpan -Minutes $Policy.lockout_minutes
+          LockoutObservationWindow    = New-TimeSpan -Minutes $Policy.lockout_minutes
+          ComplexityEnabled           = $true
+          ReversibleEncryptionEnabled = $false
+      }
+      $pso = Get-ADFineGrainedPasswordPolicy -Filter "Name -eq '$name'"
+      if (-not $pso) {
+          New-ADFineGrainedPasswordPolicy -Name $name -ProtectedFromAccidentalDeletion $true @wanted
+          $pso = Get-ADFineGrainedPasswordPolicy -Identity $name
+          $Ansible.Changed = $true
+      } elseif (@($wanted.Keys | Where-Object { $pso.$_ -ne $wanted[$_] }).Count) {
+          Set-ADFineGrainedPasswordPolicy -Identity $name @wanted
+          $Ansible.Changed = $true
+      }
+      $current = @(Get-ADFineGrainedPasswordPolicySubject -Identity $name | ForEach-Object SamAccountName)
+      $add = @($Policy.subjects | Where-Object { $_ -notin $current })
+      $remove = @($current | Where-Object { $_ -notin $Policy.subjects })
+      if ($add) { Add-ADFineGrainedPasswordPolicySubject -Identity $name -Subjects $add; $Ansible.Changed = $true }
+      if ($remove) { Remove-ADFineGrainedPasswordPolicySubject -Identity $name -Subjects $remove -Confirm:$false; $Ansible.Changed = $true }

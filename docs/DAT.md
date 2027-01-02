@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Version | 0.3 (conception) |
+| Version | 0.4 (conception) |
 | Date | 2027-01-01 |
 | Statut | Architecture cible. Seul le cloisonnement réseau J0 est validé sur le lab (serveurs simulés). |
 | Domaine de référence | `lab.local` (données fictives) |
@@ -230,6 +230,23 @@ Repli si la preuve échoue : niveau KDC « *Always provide claims* », consigné
 | Écart | ANS01 accède à Internet (DNS amont, HTTP, HTTPS) pendant l'approvisionnement |
 | Compensation | Désactivée par défaut ; `vyos-internet.sh on\|off` ; carte vSphere déconnectée ensuite ; destinations privées refusées sauf le DNS amont |
 
+#### EXC-06 : NTLM dans TLS pendant le J2
+
+| Rubrique | Contenu |
+|---|---|
+| Écart | Ansible s'authentifie en `Administrator` intégré par Negotiate (NTLM depuis ANS01), pas en Kerberos |
+| Justification | Avant la forêt, Kerberos est impossible ; l'armement FAST depuis ANS01 (V1) reste à prouver |
+| Compensation | Certificat épinglé, 5986 limité à `10.10.10.60`, VLAN T0 |
+| Fin | J4 : compte `svc-deploy-t0` en Kerberos, rotation puis désactivation de `Administrator` |
+
+#### EXC-07 : mot de passe d'amorçage dans l'état Terraform
+
+| Rubrique | Contenu |
+|---|---|
+| Écart | La personnalisation vSphere écrit le mot de passe `Administrator` dans `terraform.tfstate` |
+| Risque | Après promotion, ce mot de passe est celui de l'`Administrator` du domaine |
+| Compensation | État local sur ANS01, mode `0600`, ignoré par Git ; rotation du mot de passe au J4 |
+
 #### EXC-01 : compte de déploiement hors silo T0
 
 | Rubrique | Contenu |
@@ -399,7 +416,7 @@ evidence-<AAAAMMJJ>-<commit>/
 |---|---|---|
 | J0 | Port groups `DAC-*`, `FW-DAC01`, `ANS01` ([procédure](J0-RESEAU.md)) | `dac_probe.py` sans échec, F2 prouvé, Internet coupé |
 | J1 | Bundle offline, image WS2025, WinRM HTTPS | VM reconstruite sans Internet |
-| J2 | Forêt, DC, OU, comptes | `changed=0` au second passage |
+| J2 | Forêt, DC, OU, comptes ([procédure](J2-AD.md)) | `changed=0` au second passage |
 | J3 | PKI 2 niveaux, OCSP | Chaîne et révocation prouvées |
 | J4 | GPO, FAST, silos | Refus inter-tiers démontrés |
 | J5 | Rempart, preuves | Une régression injectée fait échouer le pipeline |

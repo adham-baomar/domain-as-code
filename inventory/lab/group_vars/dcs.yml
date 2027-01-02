@@ -1,0 +1,10 @@
+---
+ansible_connection: psrp
+ansible_port: 5986
+ansible_psrp_protocol: https
+# Certificat épinglé (provisioning/get-winrm-cert.sh). Jamais "ignore".
+ansible_psrp_ca_cert: "{{ dac_cert_dir }}/{{ inventory_hostname | lower }}.pem"
+# EXC-06 (DAT) : NTLM dans TLS jusqu'au J4. "Administrator" désigne le compte local, puis celui du domaine.
+ansible_psrp_auth: negotiate
+ansible_user: Administrator
+ansible_password: "{{ dac_bootstrap_password }}"
