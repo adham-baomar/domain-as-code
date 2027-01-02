@@ -55,6 +55,8 @@ comm -13 <(sed 's/^[0-9a-f]*  //' manifest.sha256 | sort) \
 
 ### Construire l'image sur vSphere (zone isolée)
 
+Séquence complète depuis ANS01 : [`docs/J1-IMAGE.md`](docs/J1-IMAGE.md).
+
 Prérequis : vSphere 7 (jalon [J0](docs/J0-RESEAU.md) ; sur vSphere 8, passer `guest_os_type = "windows2022srvNext_64Guest"`), ISO WS2025 dans un datastore, DHCP sur le réseau de build, certificat vCenter approuvé par la machine Packer, `xorriso`, compte vCenter autorisé à créer des VM et à téléverser dans le datastore.
 
 ```bash
